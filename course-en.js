@@ -1,5 +1,21 @@
 'use strict';
 const $=s=>document.querySelector(s),app=$('#app'),testing=location.search==='?test',saved=(()=>{try{return JSON.parse(localStorage.getItem('taalstudio-course-tr')||'{}')}catch{return {}}})();
+function syncResume(){
+ if(testing||!document.querySelector('#list'))return;
+ try{
+  const fresh=JSON.parse(localStorage.getItem('taalstudio-course-tr'));
+  if(!fresh||!Number.isInteger(fresh.last)||!lessons[fresh.last]||JSON.stringify(fresh)===JSON.stringify(saved))return;
+  for(const k of Object.keys(saved))delete saved[k];
+  Object.assign(saved,fresh);li=saved.last;level=lessons[li].level;ch=lessons[li].chapter;showList();
+ }catch{}
+}
+window.addEventListener('pageshow',syncResume);
+window.addEventListener('storage',e=>{if(e.key==='taalstudio-course-tr')syncResume()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)syncResume()});
+if(!testing&&saved.last===0&&!saved.resumeVersion){
+ const active=lessons.findLastIndex((l,i)=>saved[i]&&!saved[i].finished&&saved[i].pos>0&&saved[i].pos<l.tasks.length);
+ if(active>0&&!saved[0]?.pos){saved.last=active;saved.resumeVersion=1;save()}
+}
 window.report=s=>{document.body.innerText=s;document.title='Test klaar'};let li=saved.last||0,idx=0,ch=lessons[li].chapter,search='',audio=new Audio(),done=false,answer=null,solution='',activeField,autoTest=false;
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const fmt=s=>esc(s).replace(/&lt;(\/?(?:i|b|u)|br\s*\/?)&gt;/gi,'<$1>').replace(/\n/g,'<br>').replace(/\[([kh])\](.*?)\[\/\1\]/gs,(_,k,t)=>'<b>'+t.split('|')[0].trim()+'</b>');
@@ -27,8 +43,8 @@ function list(){
  $('#tips').classList.toggle('selected',tips);
  document.querySelectorAll('#chapters button').forEach(b=>b.classList.toggle('active',!search&&!tips&&+b.dataset.ch===ch));
  const s=$('#list'),resume=saved.last??0,l=lessons[resume],find=search.trim().toLowerCase();
- s.innerHTML='<div class="banner"><div><div class="tag">'+(saved.last==null?'Start here':'Last opened')+' &nbsp; / &nbsp; '+l.level+' · Lesson '+(resume+1)+'</div><h2>'+esc(l.name)+'</h2><p>'+fmt(l.desc)+'</p></div></div><div class="line"><h2>'+(tips?'Tips and grammar':find?'Search results':level+' · Chapter '+ch)+'</h2><small id="hits"></small></div>';
- btn(saved.last==null?'Start →':'Continue →',()=>openLesson(resume),'',$('.banner'));
+ s.innerHTML='<div class="banner"><div><div class="tag">'+(saved.last==null?'Start here':'Last opened')+' &nbsp; / &nbsp; '+l.level+' · Lesson '+(resume+1)+(saved.last==null?'':' · Exercise '+((saved[resume]?.pos??0)+1)+' / '+l.tasks.length)+'</div><h2>'+esc(l.name)+'</h2><p>'+fmt(l.desc)+'</p></div></div><div class="line"><h2>'+(tips?'Tips and grammar':find?'Search results':level+' · Chapter '+ch)+'</h2><small id="hits"></small></div>';
+ btn(saved.last==null?'Start →':'Continue →',()=>openLesson(resume,saved[resume]?.pos??0),'',$('.banner'));
  let n=0;
  lessons.forEach((l,i)=>{
  const text=(l.level+' '+(i+1)+' '+l.name+' '+l.desc).toLowerCase();
@@ -58,7 +74,7 @@ document.addEventListener('click',e=>{let b=e.target.closest('[data-sound]');if(
 const labels={'23i':'True or false','23':'True or false',multipleChoiceQuestion:'Multiple choice',tip:'Tips',tip_table:'Overview',singleEntity:'Flashcard',speech_rec:'Pronunciation',writing:'Writing',matchUpEntity:'Matching','28':'Select words','24':'Word order',dialogue:'Dialogue',review_34:'Complete the dialogue',comprehension_text:'Reading',comprehension_video:'Watch and listen','fill-gap-typing':'Spelling'};
 function render(){
  stop();update();done=false;answer=null;solution='';activeField=null;
- const l=lessons[li],q=l.tasks[idx],k=q.kind,st=state(li);st.pos=idx;save();
+ const l=lessons[li],q=l.tasks[idx],k=q.kind,st=state(li);st.pos=idx;saved.last=li;saved.resumeVersion=1;save();
  app.innerHTML='<div class="stage"><div class="line"><div><div class="tag">'+l.level+' · Chapter '+ch+' &nbsp; / &nbsp; Lesson '+(li+1)+'</div><h2>'+esc(l.name)+'</h2></div><small>'+(idx+1)+' / '+l.tasks.length+'</small></div><div class="progress" style="margin-top:13px"><div style="width:'+100*(idx+1)/l.tasks.length+'%"></div></div><section class="panel"><div class="tag">'+(labels[k]||'Fill in the blanks')+'</div><h1>'+tx(q.instructions,'en')+'</h1><div id="body"></div></section><div id="msg" aria-live="polite"></div><footer><div class="row"><button id="back">‹ Previous</button><button id="skip">Skip</button></div><button id="go" class="primary">Next →</button></footer></div>';
  const body=$('#body'),go=$('#go'),add=(h,cls='')=>{let el=document.createElement('div');el.className=cls;el.innerHTML=h;body.append(el);return el};
  const choice=(items,correct)=>{
